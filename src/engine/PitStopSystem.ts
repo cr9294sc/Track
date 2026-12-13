@@ -251,9 +251,10 @@ export function stepCarInPitLane(car: CarState, ctx: PitUpdateContext): void {
   }
 
   if (car.pitPhase === 'PIT_EXIT') {
-    // Accelerate from pit limit back up toward track speed
+    // Accelerate from pit limit toward exit corner/straight speed
     car.d = 0;
-    car.speedMs = Math.min(72, car.speedMs + 22 * dt);
+    const exitTargetMs = Math.max(pitLimitMs, Math.min(72, track.sampleAtS(pit.pitExitS).baseSpeedMs));
+    car.speedMs = Math.min(exitTargetMs, car.speedMs + 22 * dt);
     car.sPit += car.speedMs * dt;
     if (car.sPit >= pit.pitLengthM) {
       // Rejoin main track cleanly at pitExitS

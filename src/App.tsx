@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceStore } from './store/useRaceStore';
 import { CircuitLobby } from './components/CircuitLobby';
@@ -7,6 +8,7 @@ import { TrackViewport } from './components/TrackViewport';
 import { PitWallDock } from './components/PitWallDock';
 import { RedFlagModal } from './components/RedFlagModal';
 import { TelemetryModal } from './components/TelemetryModal';
+import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 
 export function App() {
   const {
@@ -57,80 +59,109 @@ export function App() {
     }))
   );
 
-  if (screen === 'LOBBY' || !snapshot) {
-    return (
-      <CircuitLobby
-        loadingTrackId={loadingTrackId}
-        loadError={loadError}
-        onStartRace={startRace}
-      />
-    );
-  }
+  // Bridge discrete FIA / Radio events into native GlassToaster notifications without duplicates
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!snapshot) {
+      seenEventIdsRef.current.clear();
+      return;
+    }
+    const fresh = [...snapshot.events].reverse().filter((ev) => !seenEventIdsRef.current.has(ev.id));
+    for (const ev of fresh) {
+      seenEventIdsRef.current.add(ev.id);
+      const opts = { description: `L${ev.lap} · ${ev.detail}` };
+      if (ev.severity === 'critical') toast.error(ev.title, opts);
+      else if (ev.severity === 'warning') toast.warning(ev.title, opts);
+      else toast.info(ev.title, opts);
+    }
+  }, [snapshot?.events]);
 
-  const playerCars = snapshot.cars
-    .filter((c) => c.isPlayer)
-    .sort((a, b) => (a.carSlot ?? 0) - (b.carSlot ?? 0));
+  const playerCars = snapshot
+    ? snapshot.cars
+        .filter((c) => c.isPlayer)
+        .sort((a, b) => (a.carSlot ?? 0) - (b.carSlot ?? 0))
+    : [];
 
   const showRedFlagModal =
-    snapshot.raceControl.flag === 'RED_FLAG' &&
-    snapshot.raceControl.redFlagAwaitingResume &&
+    Boolean(snapshot) &&
+    snapshot!.raceControl.flag === 'RED_FLAG' &&
+    snapshot!.raceControl.redFlagAwaitingResume &&
     playerCars.every((c) => c.retired || c.redFlagParked);
 
   return (
-    <div className="h-dvh w-screen overflow-hidden bg-canvas-bg text-ink-primary flex flex-col">
-      <TopBar
-        snapshot={snapshot}
-        weatherPopoverOpen={weatherPopoverOpen}
-        onToggleWeatherPopover={setWeatherPopoverOpen}
-        onBackToLobby={returnToLobby}
-        onSetTimeScale={setTimeScale}
-        onTogglePause={togglePause}
-        onTriggerDebug={triggerDebugEvent}
-        onOpenTelemetry={() => setTelemetryOpen(true)}
-      />
-
-      <main className="min-h-0 flex-1 flex flex-col gap-3 p-3">
-        <div className="min-h-0 flex-1 flex gap-3">
-          <TimingTower
-            cars={snapshot.cars}
-            followCarId={followCarId}
-            onSelectFollowCar={setFollowCar}
-          />
-          <TrackViewport
+    <>
+      {screen === 'LOBBY' || !snapshot ? (
+        <CircuitLobby
+          loadingTrackId={loadingTrackId}
+          loadError={loadError}
+          onStartRace={startRace}
+        />
+      ) : (
+        <div className="h-dvh w-screen overflow-hidden bg-canvas-bg text-ink-primary flex flex-col">
+          <TopBar
             snapshot={snapshot}
-            followCarId={followCarId}
-            onSelectFollowCar={setFollowCar}
-            onSyncSnapshot={syncSnapshot}
+            weatherPopoverOpen={weatherPopoverOpen}
+            onToggleWeatherPopover={setWeatherPopoverOpen}
+            onBackToLobby={returnToLobby}
+            onSetTimeScale={setTimeScale}
+            onTogglePause={togglePause}
+            onTriggerDebug={triggerDebugEvent}
+            onOpenTelemetry={() => setTelemetryOpen(true)}
+          />
+
+          <main className="min-h-0 flex-1 flex flex-col gap-3 p-3">
+            <div className="min-h-0 flex-1 flex gap-3">
+              <TimingTower
+                cars={snapshot.cars}
+                followCarId={followCarId}
+                onSelectFollowCar={setFollowCar}
+              />
+              <TrackViewport
+                snapshot={snapshot}
+                followCarId={followCarId}
+                onSelectFollowCar={setFollowCar}
+                onSyncSnapshot={syncSnapshot}
+              />
+            </div>
+
+            <PitWallDock
+              playerCars={playerCars}
+              ghostRejoins={snapshot.ghostRejoins}
+              lengthM={snapshot.lengthM}
+              totalLaps={snapshot.totalLaps}
+              raceLength={snapshot.raceLength}
+              trackWetness={snapshot.weather.trackWetness}
+              onSetDriveMode={setCarDriveMode}
+              onSetErsMode={setCarErsMode}
+              onSetReleasePolicy={setCarReleasePolicy}
+              onSetPitOrder={setCarPitOrder}
+            />
+          </main>
+
+          <RedFlagModal
+            open={showRedFlagModal}
+            reason={snapshot.raceControl.redFlagReason}
+            weather={snapshot.weather}
+            playerCars={playerCars}
+            onSubmit={submitRedFlagPlan}
+          />
+
+          <TelemetryModal
+            open={telemetryOpen}
+            snapshot={snapshot}
+            onOpenChange={setTelemetryOpen}
           />
         </div>
-
-        <PitWallDock
-          playerCars={playerCars}
-          ghostRejoins={snapshot.ghostRejoins}
-          lengthM={snapshot.lengthM}
-          totalLaps={snapshot.totalLaps}
-          raceLength={snapshot.raceLength}
-          trackWetness={snapshot.weather.trackWetness}
-          onSetDriveMode={setCarDriveMode}
-          onSetErsMode={setCarErsMode}
-          onSetReleasePolicy={setCarReleasePolicy}
-          onSetPitOrder={setCarPitOrder}
-        />
-      </main>
-
-      {showRedFlagModal && (
-        <RedFlagModal
-          reason={snapshot.raceControl.redFlagReason}
-          weather={snapshot.weather}
-          playerCars={playerCars}
-          onSubmit={submitRedFlagPlan}
-        />
       )}
 
-      {telemetryOpen && (
-        <TelemetryModal snapshot={snapshot} onClose={() => setTelemetryOpen(false)} />
-      )}
-    </div>
+      <GlassToaster
+        side="bottom"
+        align="end"
+        gather={false}
+        title="赛会与无线电通知"
+        labels={{ less: '收起', clear: '清空' }}
+      />
+    </>
   );
 }
 

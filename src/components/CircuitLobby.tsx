@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CloudRain, Flag, Gauge, Play, Sparkles } from 'lucide-react';
+import { CloudRain, Gauge, Sparkles } from 'lucide-react';
 import type {
   PlayerCarStartConfig,
   RaceConfig,
@@ -10,28 +10,37 @@ import type {
 } from '@/engine/types';
 import { TRACK_CATALOG, fetchTrackData } from '@/engine/tracksCatalog';
 import { DRIVERS, TEAMS } from '@/engine/teams';
-import { TYRE_LABELS } from './TyreBadge';
+import { GlassActionButton, GlassTabs } from '@/components/liquid-glass';
+import { GlassSelect } from '@/components/liquid-glass/glass-select';
+import { TyreBadge, TYRE_LABELS } from './TyreBadge';
 
 interface CircuitLobbyProps {
   loadingTrackId: string | null;
   loadError: string | null;
-  onStartRace: (config: RaceConfig) => void;
+  onStartRace: (config: RaceConfig) => Promise<void>;
 }
 
-const WEATHER_OPTIONS: ReadonlyArray<{ value: WeatherPreset; label: string; hint: string }> = [
-  { value: 'DYNAMIC', label: '动态多变', hint: '按赛道真实气候概率' },
-  { value: 'DRY', label: '晴朗干地', hint: '全程干燥拼换胎策略' },
-  { value: 'SHOWER', label: '阵雨突袭', hint: '赛中降雨考验进站窗口' },
-  { value: 'HEAVY_RAIN', label: '大雨湿地', hint: '全程湿地与安全车高压' },
+const WEATHER_OPTIONS: ReadonlyArray<{ value: WeatherPreset; label: string }> = [
+  { value: 'DYNAMIC', label: '动态多变' },
+  { value: 'DRY', label: '晴朗干地' },
+  { value: 'SHOWER', label: '阵雨突袭' },
+  { value: 'HEAVY_RAIN', label: '大雨湿地' },
 ];
 
-const DISTANCE_OPTIONS: ReadonlyArray<{ value: RaceLengthPreset; label: string; hint: string }> = [
-  { value: 'FULL', label: '全赛程', hint: '1.0× 真实胎耗' },
-  { value: 'HALF', label: '50% 赛程', hint: '1.8× 胎耗保留停站' },
-  { value: 'SPRINT', label: '15 圈冲刺', hint: 'Sprint 免强制双配方' },
+const DISTANCE_OPTIONS: ReadonlyArray<{ value: RaceLengthPreset; label: string }> = [
+  { value: 'FULL', label: '全赛程' },
+  { value: 'HALF', label: '50% 赛程' },
+  { value: 'SPRINT', label: '15 圈冲刺' },
 ];
 
 const START_COMPOUNDS: readonly TyreCompound[] = ['SOFT', 'MEDIUM', 'HARD', 'INTER', 'WET'];
+const FUEL_OFFSETS = [
+  { value: '-2', label: '-2L' },
+  { value: '-1', label: '-1L' },
+  { value: '0', label: '标准' },
+  { value: '1', label: '+1L' },
+  { value: '2', label: '+2L' },
+] as const;
 
 function buildSvgPathFromTrack(data: TrackData): { pathD: string; viewBox: string } {
   const { x, y } = data.mainSpline;
@@ -84,7 +93,6 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
     };
   }, []);
 
-  // Automatically align suggested starting tyres when user chooses HEAVY_RAIN
   const handleWeatherChange = (next: WeatherPreset) => {
     setWeatherPreset(next);
     if (next === 'HEAVY_RAIN') {
@@ -102,8 +110,14 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
 
   const selectedTeamDrivers = DRIVERS.filter((d) => d.teamId === playerTeamId);
   const selectedTrack = TRACK_CATALOG.find((t) => t.id === selectedTrackId) ?? TRACK_CATALOG[0]!;
+  const teamSelectOptions = TEAMS.map((team) => ({
+    value: team.id,
+    label: `${team.shortName} (${DRIVERS.filter((d) => d.teamId === team.id)
+      .map((d) => `${d.code} #${d.number}`)
+      .join(' / ')})`,
+  }));
 
-  const handleLaunch = () => {
+  const handleLaunch = () =>
     onStartRace({
       trackId: selectedTrackId,
       playerTeamId,
@@ -111,7 +125,6 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
       weatherPreset,
       playerCars: carConfigs,
     });
-  };
 
   return (
     <div className="min-h-dvh bg-canvas-bg text-ink-primary px-6 py-6 flex flex-col items-center justify-center">
@@ -130,15 +143,17 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <button
-              type="button"
+            <GlassActionButton
+              size="lg"
+              material="tinted"
               disabled={loadingTrackId !== null}
-              onClick={handleLaunch}
-              className="inline-flex items-center gap-2 h-11 px-6 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-sm transition disabled:opacity-50 cursor-pointer"
+              pendingLabel="载入赛道"
+              successLabel="即将发车"
+              onAction={handleLaunch}
+              className="bg-accent text-white"
             >
-              <Play className="w-4 h-4 fill-current" />
-              {loadingTrackId ? '正在载入赛道几何…' : `发车起跑 · ${selectedTrack.shortName}`}
-            </button>
+              发车起跑 · {selectedTrack.shortName}
+            </GlassActionButton>
           </div>
         </header>
 
@@ -148,7 +163,7 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
           </div>
         )}
 
-        {/* 6 Real Circuit Cards */}
+        {/* 6 Real Circuit Cards (plain Apple white surfaces — glass reserved for controls) */}
         <section aria-label="赛道选择" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {TRACK_CATALOG.map((track) => {
             const active = track.id === selectedTrackId;
@@ -219,88 +234,54 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
 
         {/* Pre-Race Configuration Deck */}
         <section className="rounded-2xl bg-surface border border-border-hairline shadow-apple-card p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Team & Distance & Weather */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="team-select" className="block text-xs font-semibold text-ink-secondary mb-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Flag className="w-3.5 h-3.5" /> 执教车队
-                  </span>
-                </label>
-                <select
-                  id="team-select"
-                  value={playerTeamId}
-                  onChange={(e) => setPlayerTeamId(e.target.value)}
-                  className="w-full h-10 rounded-xl bg-surface-subtle border border-border-hairline px-3 text-sm font-medium text-ink-primary focus:outline-none focus:ring-2 focus:ring-accent"
-                >
-                  {TEAMS.map((team) => (
-                    <option key={team.id} value={team.id}>
-                      {team.shortName} ({DRIVERS.filter((d) => d.teamId === team.id)
-                        .map((d) => `${d.code} #${d.number}`)
-                        .join(' / ')})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Team, Distance & Weather */}
+          <div className="lg:col-span-6 space-y-4">
+            <GlassSelect
+              label="执教车队"
+              options={teamSelectOptions}
+              value={playerTeamId}
+              onValueChange={(next) => {
+                if (next) setPlayerTeamId(next);
+              }}
+              className="w-full"
+            />
 
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-ink-secondary inline-flex items-center gap-1.5">
+                <Gauge className="w-3.5 h-3.5" /> 赛程长度
+              </span>
               <div>
-                <span className="block text-xs font-semibold text-ink-secondary mb-1.5">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5" /> 赛程长度
-                  </span>
-                </span>
-                <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-surface-subtle p-1">
-                  {DISTANCE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setRaceLength(opt.value)}
-                      title={opt.hint}
-                      className={`h-8 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                        raceLength === opt.value
-                          ? 'bg-surface text-ink-primary shadow-sm'
-                          : 'text-ink-secondary hover:text-ink-primary'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <GlassTabs
+                  aria-label="赛程长度"
+                  size="md"
+                  value={raceLength}
+                  onValueChange={setRaceLength}
+                  options={DISTANCE_OPTIONS}
+                />
               </div>
             </div>
 
-            <div>
-              <span className="block text-xs font-semibold text-ink-secondary mb-1.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <CloudRain className="w-3.5 h-3.5" /> 天气剧本
-                </span>
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-ink-secondary inline-flex items-center gap-1.5">
+                <CloudRain className="w-3.5 h-3.5" /> 天气剧本
               </span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {WEATHER_OPTIONS.map((w) => (
-                  <button
-                    key={w.value}
-                    type="button"
-                    onClick={() => handleWeatherChange(w.value)}
-                    className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                      weatherPreset === w.value
-                        ? 'border-accent bg-signal-blue-soft/60 text-ink-primary'
-                        : 'border-border-hairline bg-surface-subtle text-ink-secondary hover:text-ink-primary'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-ink-primary">{w.label}</div>
-                    <div className="text-[11px] text-ink-secondary mt-0.5">{w.hint}</div>
-                  </button>
-                ))}
+              <div>
+                <GlassTabs
+                  aria-label="天气剧本"
+                  size="md"
+                  value={weatherPreset}
+                  onValueChange={handleWeatherChange}
+                  options={WEATHER_OPTIONS}
+                />
               </div>
             </div>
           </div>
 
           {/* Per-Car Starting Tyre & Fuel Offset */}
-          <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-border-hairline pt-4 lg:pt-0 lg:pl-5 space-y-3">
+          <div className="lg:col-span-6 border-t lg:border-t-0 lg:border-l border-border-hairline pt-4 lg:pt-0 lg:pl-5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-secondary inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> 双车起步设定（轮胎 & 起步油量偏移）
+                <Sparkles className="w-3.5 h-3.5" /> 双车起步设定（轮胎与油量偏移）
               </span>
             </div>
             {[0, 1].map((slot) => {
@@ -309,66 +290,52 @@ export function CircuitLobby({ loadingTrackId, loadError, onStartRace }: Circuit
               return (
                 <div
                   key={slot}
-                  className="rounded-xl bg-surface-subtle px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
+                  className="rounded-xl bg-surface-subtle px-3.5 py-2.5 space-y-2"
                 >
-                  <div className="min-w-28">
-                    <div className="text-xs font-bold text-ink-primary">
-                      {drv ? `${drv.code} #${drv.number}` : `Car ${slot + 1}`}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-ink-primary">
+                        {drv ? `${drv.code} #${drv.number}` : `Car ${slot + 1}`}
+                      </span>
+                      <span className="text-[11px] text-ink-secondary">{drv?.name}</span>
                     </div>
-                    <div className="text-[11px] text-ink-secondary">{drv?.name}</div>
-                  </div>
 
-                  <div className="flex items-center gap-1" role="group" aria-label="起步轮胎">
-                    {START_COMPOUNDS.map((cmp) => {
-                      const active = cfg.compound === cmp;
-                      const spec = TYRE_LABELS[cmp];
-                      return (
-                        <button
-                          key={cmp}
-                          type="button"
-                          onClick={() => {
-                            const next: [PlayerCarStartConfig, PlayerCarStartConfig] = [...carConfigs] as [
-                              PlayerCarStartConfig,
-                              PlayerCarStartConfig,
-                            ];
-                            next[slot as 0 | 1] = { ...cfg, compound: cmp };
-                            setCarConfigs(next);
-                          }}
-                          title={spec.name}
-                          className={`h-7 w-7 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                            active
-                              ? `${spec.classes} ring-2 ring-offset-1 ring-ink-primary`
-                              : 'bg-surface text-ink-secondary border border-border-hairline hover:border-border-strong'
-                          }`}
-                        >
-                          {spec.short}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-ink-secondary">油量</span>
-                    <select
-                      aria-label={`${drv?.code ?? '赛车'} 起步油量偏移`}
-                      value={cfg.fuelOffsetLaps}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
+                    <GlassTabs
+                      aria-label={`${drv?.code ?? '赛车'} 起步轮胎`}
+                      size="sm"
+                      value={cfg.compound}
+                      onValueChange={(cmp) => {
                         const next: [PlayerCarStartConfig, PlayerCarStartConfig] = [...carConfigs] as [
                           PlayerCarStartConfig,
                           PlayerCarStartConfig,
                         ];
-                        next[slot as 0 | 1] = { ...cfg, fuelOffsetLaps: val };
+                        next[slot as 0 | 1] = { ...cfg, compound: cmp };
                         setCarConfigs(next);
                       }}
-                      className="h-7 rounded-lg bg-surface border border-border-hairline px-2 text-xs font-semibold tabular-nums"
-                    >
-                      <option value={-2}>-2 圈 (轻油)</option>
-                      <option value={-1}>-1 圈</option>
-                      <option value={0}>标准</option>
-                      <option value={1}>+1 圈</option>
-                      <option value={2}>+2 圈 (富余)</option>
-                    </select>
+                      options={START_COMPOUNDS.map((cmp) => ({
+                        value: cmp,
+                        'aria-label': TYRE_LABELS[cmp].name,
+                        label: <TyreBadge compound={cmp} size="sm" />,
+                      }))}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-ink-secondary">起步油量</span>
+                    <GlassTabs
+                      aria-label={`${drv?.code ?? '赛车'} 起步油量偏移`}
+                      size="sm"
+                      value={String(cfg.fuelOffsetLaps)}
+                      onValueChange={(val) => {
+                        const next: [PlayerCarStartConfig, PlayerCarStartConfig] = [...carConfigs] as [
+                          PlayerCarStartConfig,
+                          PlayerCarStartConfig,
+                        ];
+                        next[slot as 0 | 1] = { ...cfg, fuelOffsetLaps: Number(val) };
+                        setCarConfigs(next);
+                      }}
+                      options={FUEL_OFFSETS}
+                    />
                   </div>
                 </div>
               );

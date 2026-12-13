@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Award, LineChart, ListOrdered, X } from 'lucide-react';
+import { useState } from 'react';
+import { LineChart, ListOrdered } from 'lucide-react';
 import type { SimulationSnapshot } from '@/engine/types';
+import { GlassTabs } from '@/components/liquid-glass';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog';
 import { TyreBadge } from './TyreBadge';
 
 interface TelemetryModalProps {
+  open: boolean;
   snapshot: SimulationSnapshot;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 }
 
 function formatTimeSec(sec: number): string {
@@ -14,21 +24,15 @@ function formatTimeSec(sec: number): string {
   return `${mins}:${rem.toFixed(2).padStart(5, '0')}`;
 }
 
-export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
+export function TelemetryModal({ open, snapshot, onOpenChange }: TelemetryModalProps) {
   const [tab, setTab] = useState<'CLASSIFICATION' | 'LAPS'>('CLASSIFICATION');
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const playerCars = snapshot.cars.filter((c) => c.isPlayer);
   const leaderCar = snapshot.cars[0];
   const chartSeries = [
-    ...(leaderCar && !leaderCar.isPlayer ? [{ car: leaderCar, color: '#8E8E93', label: `${leaderCar.code} (P1)` }] : []),
+    ...(leaderCar && !leaderCar.isPlayer
+      ? [{ car: leaderCar, color: '#8E8E93', label: `${leaderCar.code} (P1)` }]
+      : []),
     ...playerCars.map((c, idx) => ({
       car: c,
       color: idx === 0 ? '#0071E3' : '#FF3B30',
@@ -43,77 +47,53 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
   const spanTime = Math.max(2, maxTime - minTime);
 
   const svgW = 680;
-  const svgH = 260;
+  const svgH = 240;
   const padL = 48;
   const padR = 20;
-  const padT = 20;
-  const padB = 30;
+  const padT = 18;
+  const padB = 28;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="telemetry-title"
-      className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div className="w-full max-w-4xl max-h-[86dvh] rounded-2xl bg-surface border border-border-hairline shadow-apple-popover flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-border-hairline flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <Award className="w-5 h-5 text-accent" />
-            <div>
-              <h2 id="telemetry-title" className="text-base font-bold text-ink-primary">
-                {snapshot.isFinished ? '方格旗完赛成绩单 & 策略复盘' : '实时遥测与策略复盘'}
-              </h2>
-              <p className="text-xs text-ink-secondary">
-                {snapshot.trackShortName} · 第 {snapshot.currentLap} / {snapshot.totalLaps} 圈
-              </p>
-            </div>
+    <GlassDialog open={open} onOpenChange={onOpenChange}>
+      <GlassDialogContent className="w-[min(56rem,calc(100%-2rem))]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <GlassDialogTitle>
+              {snapshot.isFinished ? '方格旗完赛成绩单 & 策略复盘' : '实时遥测与策略复盘'}
+            </GlassDialogTitle>
+            <GlassDialogDescription>
+              {snapshot.trackShortName} · 第 {snapshot.currentLap} / {snapshot.totalLaps} 圈
+            </GlassDialogDescription>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="p-0.5 rounded-xl bg-surface-subtle flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => setTab('CLASSIFICATION')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  tab === 'CLASSIFICATION' ? 'bg-surface text-ink-primary shadow-sm' : 'text-ink-secondary'
-                }`}
-              >
-                <ListOrdered className="w-3.5 h-3.5" />
-                成绩与轮胎策略
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('LAPS')}
-                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  tab === 'LAPS' ? 'bg-surface text-ink-primary shadow-sm' : 'text-ink-secondary'
-                }`}
-              >
-                <LineChart className="w-3.5 h-3.5" />
-                圈速曲线
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭遥测弹窗"
-              className="h-8 w-8 rounded-full bg-surface-subtle hover:bg-black/10 inline-flex items-center justify-center text-ink-secondary cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <GlassTabs
+            aria-label="遥测视图切换"
+            size="sm"
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              {
+                value: 'CLASSIFICATION',
+                label: '成绩与策略',
+                icon: <ListOrdered />,
+              },
+              {
+                value: 'LAPS',
+                label: '圈速曲线',
+                icon: <LineChart />,
+              },
+            ]}
+          />
         </div>
 
-        {/* Scrollable Content */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        {/* Scrollable inner body — GlassDialogContent itself never scrolls */}
+        <div className="min-h-0 max-h-[55dvh] overflow-y-auto pr-1">
           {tab === 'CLASSIFICATION' ? (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-border-hairline text-ink-secondary">
+                <tr className="border-b border-black/10 text-ink-secondary">
                   <th className="py-2 pr-3 font-semibold">Pos</th>
                   <th className="py-2 pr-3 font-semibold">车手</th>
                   <th className="py-2 pr-3 font-semibold">差距 / 状态</th>
@@ -123,7 +103,7 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
                   <th className="py-2 font-semibold">罚时 / FIA</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-hairline tabular-nums">
+              <tbody className="divide-y divide-black/6 tabular-nums">
                 {snapshot.cars.map((car) => {
                   const statusStr = car.disqualified
                     ? 'DSQ (双配方违例)'
@@ -138,7 +118,7 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
                   return (
                     <tr
                       key={car.id}
-                      className={car.isPlayer ? 'bg-signal-blue-soft/45 font-semibold' : ''}
+                      className={car.isPlayer ? 'bg-signal-blue-soft/60 font-semibold' : ''}
                     >
                       <td className="py-2 pr-3 font-bold">{car.position}</td>
                       <td className="py-2 pr-3">
@@ -176,7 +156,7 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
                             +{car.penaltiesSec}s 未兑现
                           </span>
                         ) : car.servedPenaltiesSec > 0 ? (
-                          <span className="rounded px-1.5 py-0.5 bg-surface-subtle text-ink-secondary">
+                          <span className="rounded px-1.5 py-0.5 bg-black/6 text-ink-secondary">
                             已受罚 +{car.servedPenaltiesSec}s
                           </span>
                         ) : (
@@ -189,7 +169,7 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
               </tbody>
             </table>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-4 text-xs">
                 {chartSeries.map((s) => (
                   <span key={s.car.id} className="inline-flex items-center gap-1.5 font-semibold">
@@ -203,11 +183,11 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
               </div>
 
               {allLapTimes.length === 0 ? (
-                <div className="h-56 rounded-xl bg-surface-subtle flex items-center justify-center text-xs text-ink-secondary">
+                <div className="h-52 rounded-2xl bg-black/5 flex items-center justify-center text-xs text-ink-secondary">
                   完成第 1 圈后显示圈速变化曲线
                 </div>
               ) : (
-                <div className="rounded-xl bg-surface-subtle p-3">
+                <div className="rounded-2xl bg-black/5 p-3">
                   <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto">
                     {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
                       const y = padT + frac * plotH;
@@ -274,7 +254,11 @@ export function TelemetryModal({ snapshot, onClose }: TelemetryModalProps) {
             </div>
           )}
         </div>
-      </div>
-    </div>
+
+        <GlassDialogFooter>
+          <GlassDialogClose variant="solid">完成</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }

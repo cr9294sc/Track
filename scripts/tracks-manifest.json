@@ -8,7 +8,11 @@
       "svgFile": "Monza_track_map.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Monza_track_map.svg",
       "mainPathId": "path3113",
+      "sfRectId": "rect3127",
+      "arrowPathId": "path3125",
       "pitPathId": "path3856",
+      "pitBeforeSfRatio": 0.55,
+      "pitAfterSfRatio": 0.45,
       "lengthM": 5793,
       "laps": 53,
       "targetDryLapSec": 82.0,
@@ -27,8 +31,7 @@
         { "name": "Main Straight", "detectOffsetM": -140, "startRatio": 0.88, "endRatio": 0.09 },
         { "name": "Back Straight", "detectOffsetM": -120, "startRatio": 0.44, "endRatio": 0.60 }
       ],
-      "tags": ["极速殿堂", "低胎耗", "强尾流"],
-      "pitLateralSign": 1
+      "tags": ["极速殿堂", "低胎耗", "强尾流"]
     },
     {
       "id": "spa",
@@ -38,7 +41,11 @@
       "svgFile": "Spa-Francorchamps_of_Belgium.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/5/54/Spa-Francorchamps_of_Belgium.svg",
       "mainPathId": "path2840",
-      "pitPathId": null,
+      "sfRectId": "rect3457",
+      "arrowPathId": "path3463",
+      "pitPathId": "path2842",
+      "pitBeforeSfRatio": 0.50,
+      "pitAfterSfRatio": 0.50,
       "lengthM": 7004,
       "laps": 44,
       "targetDryLapSec": 107.0,
@@ -57,8 +64,7 @@
         { "name": "Kemmel Straight", "detectOffsetM": -120, "startRatio": 0.16, "endRatio": 0.30 },
         { "name": "Start/Finish", "detectOffsetM": -140, "startRatio": 0.93, "endRatio": 0.03 }
       ],
-      "tags": ["高降雨概率", "艾尔罗格", "超长单圈"],
-      "pitLateralSign": 1
+      "tags": ["高降雨概率", "艾尔罗格", "超长单圈"]
     },
     {
       "id": "silverstone",
@@ -68,7 +74,11 @@
       "svgFile": "Circuit_Silverstone_2011.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Circuit_Silverstone_2011.svg",
       "mainPathId": "path2552-7",
-      "pitPathId": null,
+      "sfRectId": "rect9376",
+      "arrowPathId": "path7195-8",
+      "pitPathId": "path3343-4",
+      "pitBeforeSfRatio": 0.52,
+      "pitAfterSfRatio": 0.48,
       "lengthM": 5891,
       "laps": 52,
       "targetDryLapSec": 90.0,
@@ -87,8 +97,7 @@
         { "name": "Wellington Straight", "detectOffsetM": -120, "startRatio": 0.25, "endRatio": 0.36 },
         { "name": "Hangar Straight", "detectOffsetM": -120, "startRatio": 0.66, "endRatio": 0.78 }
       ],
-      "tags": ["高速弯胎耗高", "中高降雨", "低进站损时"],
-      "pitLateralSign": 1
+      "tags": ["高速弯胎耗高", "中高降雨", "低进站损时"]
     },
     {
       "id": "suzuka",
@@ -98,7 +107,11 @@
       "svgFile": "Suzuka_circuit_map--2005.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/e/ec/Suzuka_circuit_map--2005.svg",
       "mainPathId": "path3610",
-      "pitPathId": null,
+      "sfRectId": "rect3457",
+      "arrowPathId": "path3463",
+      "pitPathId": "path3874",
+      "pitBeforeSfRatio": 0.64,
+      "pitAfterSfRatio": 0.36,
       "lengthM": 5807,
       "laps": 53,
       "targetDryLapSec": 93.5,
@@ -116,8 +129,7 @@
       "drsZones": [
         { "name": "Start/Finish Straight", "detectOffsetM": -130, "startRatio": 0.91, "endRatio": 0.08 }
       ],
-      "tags": ["8字立交", "连续S弯", "中等降雨"],
-      "pitLateralSign": 1
+      "tags": ["8字立交", "连续S弯", "中等降雨"]
     },
     {
       "id": "bahrain",
@@ -127,7 +139,11 @@
       "svgFile": "Bahrain_International_Circuit--Grand_Prix_Layout.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/2/29/Bahrain_International_Circuit--Grand_Prix_Layout.svg",
       "mainPathId": "path4003",
-      "pitPathId": null,
+      "sfRectId": "rect3457",
+      "arrowPathId": "path3463",
+      "pitPathId": "path4820",
+      "pitBeforeSfRatio": 0.52,
+      "pitAfterSfRatio": 0.48,
       "lengthM": 5412,
       "laps": 57,
       "targetDryLapSec": 94.5,
@@ -147,8 +163,7 @@
         { "name": "T3-T4 Straight", "detectOffsetM": -100, "startRatio": 0.14, "endRatio": 0.24 },
         { "name": "T10-T11 Back Straight", "detectOffsetM": -100, "startRatio": 0.56, "endRatio": 0.67 }
       ],
-      "tags": ["极高胎耗", "强Undercut", "三DRS区"],
-      "pitLateralSign": 1
+      "tags": ["极高胎耗", "强Undercut", "三DRS区"]
     },
     {
       "id": "monaco",
@@ -158,7 +173,11 @@
       "svgFile": "Monte_Carlo_Formula_1_track_map.svg",
       "svgUrl": "https://upload.wikimedia.org/wikipedia/commons/3/36/Monte_Carlo_Formula_1_track_map.svg",
       "mainPathId": "path3581",
-      "pitPathId": null,
+      "sfRectId": "rect3457",
+      "arrowPathId": "path3463",
+      "pitPathId": "path4351",
+      "pitBeforeSfRatio": 0.52,
+      "pitAfterSfRatio": 0.48,
       "lengthM": 3337,
       "laps": 78,
       "targetDryLapSec": 75.0,
@@ -176,8 +195,7 @@
       "drsZones": [
         { "name": "Start/Finish Straight", "detectOffsetM": -100, "startRatio": 0.92, "endRatio": 0.06 }
       ],
-      "tags": ["极难超车", "60km/h维修区", "高安全车概率"],
-      "pitLateralSign": 1
+      "tags": ["极难超车", "60km/h维修区", "高安全车概率"]
     }
   ]
 }

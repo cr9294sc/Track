@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
-  ChevronDown,
   ChevronLeft,
   CloudRain,
   Droplets,
@@ -13,7 +12,29 @@ import {
   Sun,
 } from 'lucide-react';
 import type { SimulationSnapshot } from '@/engine/types';
-import { WeatherRadarPopover } from './WeatherRadarPopover';
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassButtonGroupText,
+  GlassTabs,
+} from '@/components/liquid-glass';
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from '@/components/liquid-glass/glass-dropdown-menu';
+import {
+  GlassPopover,
+  GlassPopoverClose,
+  GlassPopoverContent,
+  GlassPopoverDescription,
+  GlassPopoverTitle,
+  GlassPopoverTrigger,
+} from '@/components/liquid-glass/glass-popover';
 
 interface TopBarProps {
   snapshot: SimulationSnapshot;
@@ -26,50 +47,56 @@ interface TopBarProps {
   onOpenTelemetry: () => void;
 }
 
-const SPEED_OPTIONS: readonly (1 | 2 | 4 | 8 | 16)[] = [1, 2, 4, 8, 16];
+const SPEED_OPTIONS = [
+  { value: '1', label: '1×' },
+  { value: '2', label: '2×' },
+  { value: '4', label: '4×' },
+  { value: '8', label: '8×' },
+  { value: '16', label: '16×' },
+] as const;
 
 function getFlagPill(snapshot: SimulationSnapshot): { label: string; classes: string } {
   const rc = snapshot.raceControl;
   if (rc.flag === 'RED_FLAG') {
     return {
-      label: 'RED FLAG · SESSION SUSPENDED',
+      label: 'RED FLAG',
       classes: 'bg-signal-red text-white',
     };
   }
   if (rc.flag === 'CHECKERED') {
     return {
-      label: 'CHECKERED FLAG · RACE FINISH',
+      label: 'FINISH',
       classes: 'bg-ink-primary text-white',
     };
   }
   if (rc.flag === 'SC') {
     return {
-      label: rc.scInThisLap ? 'SAFETY CAR IN THIS LAP' : 'SAFETY CAR DEPLOYED',
+      label: rc.scInThisLap ? 'SC IN THIS LAP' : 'SAFETY CAR',
       classes: 'bg-tyre-medium text-ink-primary border border-black/15',
     };
   }
   if (rc.flag === 'VSC') {
     return {
-      label: rc.vscSubState === 'ENDING' ? 'VSC ENDING' : 'VIRTUAL SAFETY CAR',
+      label: rc.vscSubState === 'ENDING' ? 'VSC ENDING' : 'VSC',
       classes: 'bg-signal-amber text-white',
     };
   }
   if (rc.flag === 'DOUBLE_YELLOW' || rc.flag === 'YELLOW') {
     const first = rc.yellowSectors[0];
-    const secLabel = first ? `MS${first.miniSector + 1}` : '';
+    const secLabel = first ? `S${first.miniSector + 1}` : '';
     return {
-      label: `${rc.flag === 'DOUBLE_YELLOW' ? 'DOUBLE YELLOW' : 'YELLOW FLAG'} · ${secLabel}`,
+      label: `${rc.flag === 'DOUBLE_YELLOW' ? '2× YELLOW' : 'YELLOW'} ${secLabel}`.trim(),
       classes: 'bg-signal-amber-soft text-signal-amber border border-signal-amber/30',
     };
   }
   if (snapshot.weather.drsWetDisabled) {
     return {
-      label: 'GREEN · DRS DISABLED - WET',
+      label: 'GREEN · WET',
       classes: 'bg-signal-green-soft text-signal-green border border-signal-green/25',
     };
   }
   return {
-    label: 'GREEN FLAG',
+    label: 'GREEN',
     classes: 'bg-signal-green-soft text-signal-green border border-signal-green/25',
   };
 }
@@ -84,36 +111,30 @@ export function TopBar({
   onTriggerDebug,
   onOpenTelemetry,
 }: TopBarProps) {
-  const [debugOpen, setDebugOpen] = useState(false);
   const flagPill = getFlagPill(snapshot);
+  const { weather } = snapshot;
 
   return (
-    <header className="apple-topbar relative z-30 h-14 px-4 border-b border-border-hairline flex items-center justify-between gap-3 shrink-0">
-      {/* Left: Back & Circuit & Lap */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <button
-          type="button"
-          onClick={onBackToLobby}
-          className="h-9 px-2.5 rounded-xl bg-surface-subtle hover:bg-black/10 text-xs font-semibold text-ink-primary inline-flex items-center gap-1 transition cursor-pointer shrink-0"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          换赛道
-        </button>
+    <header className="relative z-30 h-14 px-4 bg-canvas-bg border-b border-border-hairline flex items-center justify-between gap-2 shrink-0">
+      {/* Leading: Circuit Navigation & Lap Status + FIA Flag Pill (40px row) */}
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <GlassButtonGroup aria-label="赛道导航与圈数" size="md">
+          <GlassButtonGroupItem reveal="换赛道" onClick={onBackToLobby}>
+            <ChevronLeft />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupText className="hidden lg:inline-flex">
+            {snapshot.trackShortName}
+          </GlassButtonGroupText>
+          <GlassButtonGroupSeparator className="hidden lg:block" />
+          <GlassButtonGroupText className="tabular-nums font-bold">
+            L{snapshot.currentLap}/{snapshot.totalLaps}
+          </GlassButtonGroupText>
+        </GlassButtonGroup>
 
-        <div className="hidden md:block truncate">
-          <div className="text-xs font-semibold text-ink-primary truncate">{snapshot.trackShortName}</div>
-        </div>
-
-        <div className="h-8 px-3 rounded-xl bg-surface-subtle flex items-center gap-2 shrink-0">
-          <span className="text-[11px] font-semibold text-ink-secondary">LAP</span>
-          <span className="text-sm font-bold tabular-nums text-ink-primary">
-            {snapshot.currentLap} / {snapshot.totalLaps}
-          </span>
-        </div>
-
-        {/* Dynamic FIA Flag Pill */}
+        {/* Plain Apple semantic status pill (status text stays clear & concise) */}
         <div
-          className={`h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-xs font-bold tracking-tight shrink-0 ${flagPill.classes}`}
+          className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 text-xs font-bold tracking-tight shrink-0 whitespace-nowrap ${flagPill.classes}`}
           role="status"
           aria-live="polite"
         >
@@ -122,126 +143,159 @@ export function TopBar({
         </div>
 
         {snapshot.autoSlowdownNotice && (
-          <span className="hidden xl:inline-flex items-center gap-1 rounded-full bg-signal-blue-soft text-accent px-2.5 py-1 text-[11px] font-semibold animate-pulse">
-            <ShieldAlert className="w-3.5 h-3.5" />
-            {snapshot.autoSlowdownNotice}
+          <span className="hidden 2xl:inline-flex items-center gap-1 rounded-full bg-signal-blue-soft text-accent px-2.5 py-1 text-[11px] font-semibold truncate">
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{snapshot.autoSlowdownNotice}</span>
           </span>
         )}
       </div>
 
-      {/* Center: Apple Segmented Speed Control + Play/Pause */}
+      {/* Center: Play/Pause + Native Liquid Glass Speed Segmented Control */}
       <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onTogglePause}
-          aria-label={snapshot.paused ? '继续比赛' : '暂停比赛'}
-          className="h-9 w-9 rounded-xl bg-surface-subtle hover:bg-black/10 inline-flex items-center justify-center text-ink-primary transition cursor-pointer"
-        >
-          {snapshot.paused ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4" />}
-        </button>
+        <GlassButtonGroup aria-label="仿真播放控制" size="md">
+          <GlassButtonGroupItem
+            aria-label={snapshot.paused ? '继续比赛' : '暂停比赛'}
+            onClick={onTogglePause}
+            className="px-0"
+          >
+            {snapshot.paused ? <Play /> : <Pause />}
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
 
-        <div
-          role="group"
+        <GlassTabs
           aria-label="仿真倍速"
-          className="h-9 p-1 rounded-xl bg-surface-subtle flex items-center gap-0.5"
-        >
-          {SPEED_OPTIONS.map((spd) => {
-            const active = snapshot.timeScale === spd;
-            return (
-              <button
-                key={spd}
-                type="button"
-                onClick={() => onSetTimeScale(spd)}
-                className={`h-7 px-2.5 rounded-lg text-xs font-semibold tabular-nums transition cursor-pointer ${
-                  active ? 'bg-surface text-ink-primary shadow-sm' : 'text-ink-secondary hover:text-ink-primary'
-                }`}
-              >
-                {spd}×
-              </button>
-            );
-          })}
-        </div>
+          size="md"
+          value={String(snapshot.timeScale)}
+          onValueChange={(val) => onSetTimeScale(Number(val) as 1 | 2 | 4 | 8 | 16)}
+          options={SPEED_OPTIONS}
+        />
       </div>
 
-      {/* Right: Weather Widget, Debug Trigger Menu, Telemetry */}
-      <div className="flex items-center gap-2 shrink-0">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => onToggleWeatherPopover(!weatherPopoverOpen)}
-            className="h-9 px-3 rounded-xl bg-surface-subtle hover:bg-black/10 inline-flex items-center gap-2 text-xs font-semibold text-ink-primary cursor-pointer"
-            aria-expanded={weatherPopoverOpen}
+      {/* Trailing: Weather Radar GlassPopover + Debug GlassDropdownMenu + Telemetry GlassButton */}
+      <div className="flex items-center justify-end gap-2 min-w-0 flex-1 shrink-0">
+        <GlassPopover open={weatherPopoverOpen} onOpenChange={onToggleWeatherPopover}>
+          <GlassPopoverTrigger
+            aria-label="天气与未来 15 分钟降雨预测雷达"
+            className="!h-10 !px-3.5 !text-xs !bg-white/85"
           >
-            {snapshot.weather.rainIntensity > 10 ? (
-              <CloudRain className="w-3.5 h-3.5 text-signal-blue" />
+            {weather.rainIntensity > 10 ? (
+              <CloudRain className="text-signal-blue" />
             ) : (
-              <Sun className="w-3.5 h-3.5 text-signal-amber" />
+              <Sun className="text-signal-amber" />
             )}
-            <span className="tabular-nums">{snapshot.weather.rainIntensity}%</span>
+            <span className="tabular-nums">{weather.rainIntensity}%</span>
             <span className="text-ink-secondary inline-flex items-center gap-0.5 tabular-nums">
-              <Droplets className="w-3 h-3 text-signal-blue" />
-              {snapshot.weather.trackWetness}%
+              <Droplets className="text-signal-blue" />
+              {weather.trackWetness}%
             </span>
-          </button>
-          {weatherPopoverOpen && (
-            <WeatherRadarPopover
-              weather={snapshot.weather}
-              onClose={() => onToggleWeatherPopover(false)}
-            />
-          )}
-        </div>
+          </GlassPopoverTrigger>
 
-        {/* Debug FIA / Weather Events Dropdown */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setDebugOpen((v) => !v)}
-            aria-expanded={debugOpen}
-            className="h-9 px-3 rounded-xl bg-surface-subtle hover:bg-black/10 inline-flex items-center gap-1.5 text-xs font-semibold text-ink-primary cursor-pointer"
-          >
-            <AlertTriangle className="w-3.5 h-3.5 text-signal-amber" />
-            赛会事件
-            <ChevronDown className="w-3.5 h-3.5 text-ink-secondary" />
-          </button>
-          {debugOpen && (
-            <div
-              role="menu"
-              className="absolute right-0 top-11 z-40 w-44 rounded-2xl bg-surface border border-border-hairline shadow-apple-popover p-1.5 space-y-0.5"
-            >
-              {(
-                [
-                  ['YELLOW', '触发局部黄旗'],
-                  ['VSC', '触发虚拟安全车 (VSC)'],
-                  ['SC', '触发实体安全车 (SC)'],
-                  ['RED_FLAG', '触发红旗中断'],
-                  ['DOWNPOUR', '触发突降暴雨'],
-                ] as const
-              ).map(([kind, label]) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setDebugOpen(false);
-                    onTriggerDebug(kind);
-                  }}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-ink-primary hover:bg-surface-subtle cursor-pointer"
-                >
-                  {label}
-                </button>
-              ))}
+          <GlassPopoverContent over="edge" side="bottom" align="end" className="w-88 sm:w-96">
+            <GlassPopoverTitle className="inline-flex items-center gap-1.5 text-sm">
+              <Activity className="w-4 h-4 text-accent" />
+              未来 15 分钟降雨预测雷达
+            </GlassPopoverTitle>
+            <GlassPopoverDescription className="text-xs text-ink-secondary">
+              {weather.headline}
+            </GlassPopoverDescription>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl bg-black/5 px-2.5 py-2">
+                <div className="text-[11px] text-ink-secondary flex items-center gap-1">
+                  <CloudRain className="w-3 h-3 text-signal-blue" /> 降雨
+                </div>
+                <div className="text-sm font-semibold tabular-nums mt-0.5">{weather.rainIntensity}%</div>
+              </div>
+              <div className="rounded-xl bg-black/5 px-2.5 py-2">
+                <div className="text-[11px] text-ink-secondary flex items-center gap-1">
+                  <Droplets className="w-3 h-3 text-signal-blue" /> 积水
+                </div>
+                <div className="text-sm font-semibold tabular-nums mt-0.5">{weather.trackWetness}%</div>
+              </div>
+              <div className="rounded-xl bg-black/5 px-2.5 py-2">
+                <div className="text-[11px] text-ink-secondary flex items-center gap-1">
+                  <Sun className="w-3 h-3 text-signal-amber" /> 赛道温
+                </div>
+                <div className="text-sm font-semibold tabular-nums mt-0.5">{weather.trackTempC}°C</div>
+              </div>
             </div>
-          )}
-        </div>
 
-        <button
-          type="button"
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+                <span>+1m</span>
+                <span>趋势与不确定区间 (±1.5圈)</span>
+                <span>+15m</span>
+              </div>
+              <div className="h-20 rounded-xl bg-black/5 px-2 pt-2.5 pb-1.5 flex items-end gap-1">
+                {weather.forecast15Min.map((bucket) => {
+                  const maxH = Math.max(4, bucket.maxRain);
+                  const expH = Math.max(3, bucket.expectedRain);
+                  return (
+                    <div
+                      key={bucket.minuteOffset}
+                      className="flex-1 h-full flex flex-col justify-end items-center relative"
+                      title={`+${bucket.minuteOffset} 分钟: 预计 ${bucket.expectedRain}% (${bucket.minRain}%–${bucket.maxRain}%)`}
+                    >
+                      <div
+                        className="w-full rounded-t bg-signal-blue/25 absolute bottom-0"
+                        style={{ height: `${maxH}%` }}
+                      />
+                      <div
+                        className="w-full rounded-t bg-signal-blue relative z-10"
+                        style={{ height: `${expH}%` }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-ink-secondary">
+              <span>{weather.drsWetDisabled ? 'DRS 已因湿地禁用' : 'DRS 干地可用'}</span>
+              <span>I 20–65% · W ≥ 60%</span>
+            </div>
+
+            <GlassPopoverClose variant="solid" className="w-full">
+              完成
+            </GlassPopoverClose>
+          </GlassPopoverContent>
+        </GlassPopover>
+
+        <GlassDropdownMenu over="edge" from="top">
+          <GlassDropdownMenuTrigger className="!px-3.5 !text-xs !bg-white/85">
+            <AlertTriangle className="text-signal-amber" />
+            赛会事件
+          </GlassDropdownMenuTrigger>
+          <GlassDropdownMenuContent align="end">
+            <GlassDropdownMenuItem onSelect={() => onTriggerDebug('YELLOW')}>
+              触发局部黄旗
+            </GlassDropdownMenuItem>
+            <GlassDropdownMenuItem onSelect={() => onTriggerDebug('VSC')}>
+              触发虚拟安全车 (VSC)
+            </GlassDropdownMenuItem>
+            <GlassDropdownMenuItem onSelect={() => onTriggerDebug('SC')}>
+              触发实体安全车 (SC)
+            </GlassDropdownMenuItem>
+            <GlassDropdownMenuItem onSelect={() => onTriggerDebug('DOWNPOUR')}>
+              触发突降暴雨
+            </GlassDropdownMenuItem>
+            <GlassDropdownMenuSeparator />
+            <GlassDropdownMenuItem destructive onSelect={() => onTriggerDebug('RED_FLAG')}>
+              触发红旗中断
+            </GlassDropdownMenuItem>
+          </GlassDropdownMenuContent>
+        </GlassDropdownMenu>
+
+        <GlassButton
+          size="md"
+          material="tinted"
+          icon={<BarChart3 />}
+          iconPosition="start"
           onClick={onOpenTelemetry}
-          className="h-9 px-3 rounded-xl bg-accent hover:bg-accent-hover text-white inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+          className="bg-accent text-white"
         >
-          <BarChart3 className="w-3.5 h-3.5" />
           遥测复盘
-        </button>
+        </GlassButton>
       </div>
     </header>
   );

@@ -129,7 +129,20 @@ describe('Pit Wall 2D: SVG Authenticity, Calibration & FIA Rules', () => {
 
       if (entry.id === 'suzuka') {
         expect(data.overpass).not.toBeNull();
-        expect(data.overpass!.upperS).toBeGreaterThan(data.overpass!.lowerS);
+        expect(data.overpass!.lowerS).toBeGreaterThan(1800);
+        expect(data.overpass!.lowerS).toBeLessThan(2700);
+        expect(data.overpass!.upperS).toBeGreaterThan(4000);
+        expect(data.overpass!.upperS).toBeLessThan(5000);
+        // S/F sits on bottom straight heading right-to-left into First Turn (T1) on bottom-left
+        expect(data.mainSpline.y[0]).toBeGreaterThan(300);
+        expect(data.mainSpline.tx[0]).toBeLessThan(-0.9);
+        expect(data.corners[0]!.x).toBeLessThan(-550);
+        expect(data.corners[0]!.y).toBeGreaterThan(250);
+        expect(data.corners[0]!.s).toBeGreaterThan(220);
+        expect(data.corners[0]!.s).toBeLessThan(520);
+        // Pit lane sits on the north/inside (smaller y) of the Start/Finish straight
+        const pitMidIdx = Math.floor(data.pitSpline.pitY.length / 2);
+        expect(data.pitSpline.pitY[pitMidIdx]!).toBeLessThan(data.mainSpline.y[0]!);
       }
     }
   });

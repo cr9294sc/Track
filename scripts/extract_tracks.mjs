@@ -160,9 +160,9 @@ function getAttr(tagBody, name) {
 }
 
 /**
- * Finds `<path id="...">` and returns its `d` attribute plus combined ancestor transforms.
+ * Finds any SVG element (`<path>`, `<rect>`, etc.) by id and returns its tag, attrs, and combined ancestor transform.
  */
-function findPathWithTransform(svgText, targetId) {
+function findElementWithTransform(svgText, targetId) {
   const tokenRegex = /<(\/?)([a-zA-Z0-9:_-]+)([^>]*?)(\/?)>/g;
   const matrixStack = [IDENTITY];
   let match;
@@ -183,13 +183,8 @@ function findPathWithTransform(svgText, targetId) {
     const localM = parseTransform(getAttr(attrs, 'transform'));
     const combinedM = mulMatrix(parentM, localM);
 
-    if (tagName === 'path') {
-      const id = getAttr(attrs, 'id');
-      if (id === targetId) {
-        const d = getAttr(attrs, 'd');
-        if (!d) throw new Error(`Path "${targetId}" has no d attribute`);
-        return { d, matrix: combinedM };
-      }
+    if (getAttr(attrs, 'id') === targetId) {
+      return { tagName, attrs, matrix: combinedM };
     }
 
     if (!isSelfClose) {
@@ -197,6 +192,53 @@ function findPathWithTransform(svgText, targetId) {
     }
   }
   return null;
+}
+
+function findPathWithTransform(svgText, targetId) {
+  const el = findElementWithTransform(svgText, targetId);
+  if (!el || el.tagName !== 'path') return null;
+  const d = getAttr(el.attrs, 'd');
+  if (!d) throw new Error(`Path "${targetId}" has no d attribute`);
+  return { d, matrix: el.matrix };
+}
+
+function getRectCenterWorld(svgText, rectId) {
+  const el = findElementWithTransform(svgText, rectId);
+  if (!el) return null;
+  const x = parseFloat(getAttr(el.attrs, 'x') ?? '0');
+  const y = parseFloat(getAttr(el.attrs, 'y') ?? '0');
+  const w = parseFloat(getAttr(el.attrs, 'width') ?? '0');
+  const h = parseFloat(getAttr(el.attrs, 'height') ?? '0');
+  return applyMatrix(el.matrix, x + w * 0.5, y + h * 0.5);
+}
+
+function getArrowDirectionWorld(svgText, arrowId) {
+  const el = findPathWithTransform(svgText, arrowId);
+  if (!el) return null;
+  const polys = pathToPolylines(el.d, el.matrix);
+  const pts = polys[0];
+  if (!pts || pts.length < 3) return null;
+  // Take up to 3 triangle vertices; sharp tip is farthest from opposite edge midpoint
+  const v = pts.slice(0, 3);
+  let tipIdx = 0;
+  let bestLen = -1;
+  for (let i = 0; i < 3; i++) {
+    const a = v[(i + 1) % 3];
+    const b = v[(i + 2) % 3];
+    const mx = (a[0] + b[0]) * 0.5;
+    const my = (a[1] + b[1]) * 0.5;
+    const dist = Math.hypot(v[i][0] - mx, v[i][1] - my);
+    if (dist > bestLen) {
+      bestLen = dist;
+      tipIdx = i;
+    }
+  }
+  const a = v[(tipIdx + 1) % 3];
+  const b = v[(tipIdx + 2) % 3];
+  const dx = v[tipIdx][0] - (a[0] + b[0]) * 0.5;
+  const dy = v[tipIdx][1] - (a[1] + b[1]) * 0.5;
+  const len = Math.hypot(dx, dy) || 1;
+  return [dx / len, dy / len];
 }
 
 // ---------------------------------------------------------------------------
@@ -746,24 +788,44 @@ function computeReferenceSpeedProfile(kappa, ds, targetDryLapSec) {
  * Generates a realistic, non-intersecting dual-lane pit spline anchored to the
  * Start/Finish straight normals, calibrated so green-flag pit time loss matches manifest.
  */
-function buildDualLanePit(points, lengthM, entry, normals, kappa) {
+function findNearestPointIndex(points, targetX, targetY) {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const d = Math.hypot(points[i][0] - targetX, points[i][1] - targetY);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function buildDualLanePit(points, lengthM, entry, normals, kappa, pitLateralSignOverride) {
   const n = points.length;
   const ds = lengthM / n;
 
   const vPitLimit = entry.pitSpeedLimitKmh / 3.6; // m/s
   const stationarySec = 2.38;
 
-  // Compact pit span around Start/Finish (~480m - 640m)
-  const entryBlendM = 70;
-  const exitBlendM = 70;
-  const rawSpanM = Math.max(480, Math.min(640, entry.lengthM * 0.11));
-  const halfSpanBeforeSF = rawSpanM * 0.48;
-  const halfSpanAfterSF = rawSpanM * 0.52;
+  // Compact pit span around Start/Finish anchored to manifest ratios
+  const entryBlendM = 65;
+  const exitBlendM = 65;
+  const rawSpanM =
+    entry.id === 'monaco'
+      ? 410
+      : entry.id === 'suzuka'
+        ? 635
+        : Math.max(560, Math.min(760, entry.lengthM * 0.112));
+  const beforeRatio = entry.pitBeforeSfRatio ?? 0.48;
+  const afterRatio = entry.pitAfterSfRatio ?? 0.52;
+  const halfSpanBeforeSF = rawSpanM * beforeRatio;
+  const halfSpanAfterSF = rawSpanM * afterRatio;
 
   const pitEntryS = round2(lengthM - halfSpanBeforeSF);
   const pitExitS = round2(halfSpanAfterSF);
 
-  // Pick pit lateral side so it stays away from adjacent corners on the track
+  // Use true Wikimedia pit path lateral side when available; otherwise clearance heuristic
   const checkOffset = (sign) => {
     let minClearance = Infinity;
     for (let m = -halfSpanBeforeSF * 0.6; m <= halfSpanAfterSF * 0.6; m += 20) {
@@ -771,7 +833,6 @@ function buildDualLanePit(points, lengthM, entry, normals, kappa) {
       const idx = Math.floor(s / ds) % n;
       const px = points[idx][0] + normals[idx][0] * sign * 24;
       const py = points[idx][1] + normals[idx][1] * sign * 24;
-      // Check minimum distance to distant parts of the circuit
       for (let k = 0; k < n; k += 8) {
         const arcDist = Math.abs(((k * ds - s + lengthM * 1.5) % lengthM) - lengthM * 0.5);
         if (arcDist > rawSpanM * 0.9) {
@@ -783,9 +844,12 @@ function buildDualLanePit(points, lengthM, entry, normals, kappa) {
     return minClearance;
   };
 
-  const clearPos = checkOffset(1);
-  const clearNeg = checkOffset(-1);
-  const lateralSign = clearPos >= clearNeg ? 1 : -1;
+  const lateralSign =
+    pitLateralSignOverride === 1 || pitLateralSignOverride === -1
+      ? pitLateralSignOverride
+      : checkOffset(1) >= checkOffset(-1)
+        ? 1
+        : -1;
   const fastLaneOffset = 18 * lateralSign; // 18m off main centerline visually clean on canvas
 
   // Build dense raw pit lane along main track around S/F with smooth cosine entry/exit taper
@@ -835,26 +899,46 @@ function buildDualLanePit(points, lengthM, entry, normals, kappa) {
 
   const vEntryTrack = refSpeed[startIdx % n];
   const vExitTrack = refSpeed[endIdx % n];
-  void vExitTrack;
 
-  // Solve ideal speed-limited length with a fixed 85m entry deceleration zone
-  // so entry time stays constant regardless of targetPitLossSec.
-  const pitLimitStartSp = 85;
-  const entryDecelTime = pitLimitStartSp / ((vEntryTrack + vPitLimit) * 0.56);
-  const approxExitLen = Math.max(85, pitLengthM - pitLimitStartSp - 360);
-  const accelDist = Math.min(approxExitLen, (72 * 72 - vPitLimit * vPitLimit) / (2 * 22));
-  const accelTime = (Math.sqrt(vPitLimit * vPitLimit + 2 * 22 * accelDist) - vPitLimit) / 22;
-  const postAccelExitTime = Math.max(0, approxExitLen - accelDist) / 72;
-  const coldTyreAndRejoinOverhead = 2.20;
+  // Binary search ideal speed-limited length using exact PitStopSystem kinematics
+  const pitLimitStartSp = 75;
+  const exitCapMs = Math.max(vPitLimit, Math.min(72, vExitTrack));
+  const simulatePitTime = (limitLen) => {
+    const dt = 0.05;
+    const limEnd = pitLimitStartSp + limitLen;
+    let t = 0;
+    let sp = 0;
+    let spd = vEntryTrack;
+    // PIT_ENTRY
+    while (sp < pitLimitStartSp && t < 30) {
+      spd = Math.max(vPitLimit, spd - 26 * dt);
+      sp += spd * dt;
+      t += dt;
+    }
+    // PIT_LANE_IN + PIT_LANE_OUT
+    t += limitLen / vPitLimit + stationarySec;
+    sp = limEnd;
+    spd = vPitLimit;
+    // PIT_EXIT
+    while (sp < pitLengthM && t < 80) {
+      spd = Math.min(exitCapMs, spd + 22 * dt);
+      sp += spd * dt;
+      t += dt;
+    }
+    // Cold Hard tyre warmup + rejoin speed blend over remaining lap (scales with lap duration)
+    const coldTyreHalfLap = ((lengthM - pitExitS) / lengthM) * (entry.targetDryLapSec / 82) * 2.95;
+    const rejoinBlend = Math.max(0, (vExitTrack - exitCapMs) * 0.05) + coldTyreHalfLap;
+    return t + rejoinBlend - mainBypassTime;
+  };
 
-  const desiredPitTotalTime = mainBypassTime + entry.targetPitLossSec;
-  const nonLimitTime =
-    entryDecelTime + stationarySec + accelTime + postAccelExitTime + coldTyreAndRejoinOverhead;
-  const idealLimitLen = Math.max(
-    110,
-    Math.min(pitLengthM - pitLimitStartSp - 75, (desiredPitTotalTime - nonLimitTime) * vPitLimit)
-  );
-
+  let lo = 90;
+  let hi = pitLengthM - pitLimitStartSp - 40;
+  for (let iter = 0; iter < 24; iter++) {
+    const mid = (lo + hi) * 0.5;
+    if (simulatePitTime(mid) < entry.targetPitLossSec) lo = mid;
+    else hi = mid;
+  }
+  const idealLimitLen = (lo + hi) * 0.5;
   const pitLimitEndSp = round2(pitLimitStartSp + idealLimitLen);
 
   // Compute pit normals and 10 Team Pit Boxes evenly placed inside limited zone
@@ -958,10 +1042,30 @@ async function processTrack(entry, index) {
 
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
-  const centered = scaled.map(([mx, my]) => [mx - cx, my - cy]);
+  let centered = scaled.map(([mx, my]) => [mx - cx, my - cy]);
 
-  // Rotate so index 0 sits at Start/Finish straight
-  const sfIdx = findLongestStraightMidpoint(centered, entry.lengthM);
+  // Anchor s=0 directly to the official Start/Finish checkerboard in Wikimedia SVG
+  const sfWorld = entry.sfRectId ? getRectCenterWorld(svgText, entry.sfRectId) : null;
+  const sfMeter = sfWorld ? [sfWorld[0] * meterScale - cx, sfWorld[1] * meterScale - cy] : null;
+  let sfIdx = sfMeter
+    ? findNearestPointIndex(centered, sfMeter[0], sfMeter[1])
+    : findLongestStraightMidpoint(centered, entry.lengthM);
+
+  // Enforce authentic race direction from official red direction arrow in Wikimedia SVG
+  const arrowDir = entry.arrowPathId ? getArrowDirectionWorld(svgText, entry.arrowPathId) : null;
+  if (arrowDir) {
+    const pPrev = centered[(sfIdx - 2 + SAMPLE_COUNT) % SAMPLE_COUNT];
+    const pNext = centered[(sfIdx + 2) % SAMPLE_COUNT];
+    const tx0 = pNext[0] - pPrev[0];
+    const ty0 = pNext[1] - pPrev[1];
+    if (tx0 * arrowDir[0] + ty0 * arrowDir[1] < 0) {
+      centered = centered.slice().reverse();
+      sfIdx = sfMeter
+        ? findNearestPointIndex(centered, sfMeter[0], sfMeter[1])
+        : SAMPLE_COUNT - 1 - sfIdx;
+    }
+  }
+
   const points = [];
   for (let i = 0; i < SAMPLE_COUNT; i++) {
     points.push(centered[(sfIdx + i) % SAMPLE_COUNT]);
@@ -1008,6 +1112,28 @@ async function processTrack(entry, index) {
     if (y[i] > bMaxY) bMaxY = y[i];
   }
 
+  // Determine exact pit lateral side from real Wikimedia SVG pitPathId when present
+  let pitLateralSignOverride = null;
+  if (entry.pitPathId) {
+    const pitEl = findPathWithTransform(svgText, entry.pitPathId);
+    if (pitEl) {
+      const pitPolys = pathToPolylines(pitEl.d, pitEl.matrix);
+      const pitPts = pitPolys[0];
+      if (pitPts && pitPts.length > 0) {
+        let sumX = 0;
+        let sumY = 0;
+        for (const p of pitPts) {
+          sumX += p[0] * meterScale - cx;
+          sumY += p[1] * meterScale - cy;
+        }
+        const pitCx = sumX / pitPts.length;
+        const pitCy = sumY / pitPts.length;
+        const dotN = (pitCx - points[0][0]) * normals[0][0] + (pitCy - points[0][1]) * normals[0][1];
+        pitLateralSignOverride = dotN >= 0 ? 1 : -1;
+      }
+    }
+  }
+
   // Recompute radius once for corner labels
   const radius = kappa.map((k) => {
     const ak = Math.abs(k);
@@ -1015,7 +1141,7 @@ async function processTrack(entry, index) {
   });
   const corners = detectCorners(points, radius, ds);
   const overpass = entry.hasOverpass ? detectOverpass(points, ds) : null;
-  const pit = buildDualLanePit(points, entry.lengthM, entry, normals, kappa);
+  const pit = buildDualLanePit(points, entry.lengthM, entry, normals, kappa, pitLateralSignOverride);
 
   // Build DRS zones in meters
   const drsZones = entry.drsZones.map((z) => {
