@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+
+  --color-canvas-bg: #F5F5F7;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F2F2F7;
+  --color-border-hairline: rgba(0, 0, 0, 0.08);
+  --color-border-strong: rgba(0, 0, 0, 0.14);
+
+  --color-ink-primary: #1D1D1F;
+  --color-ink-secondary: #6E6E73;
+  --color-ink-tertiary: #515154;
+
+  --color-accent: #0071E3;
+  --color-accent-hover: #0077ED;
+
+  --color-signal-green: #248A3D;
+  --color-signal-green-soft: #E8F8ED;
+  --color-signal-amber: #B25000;
+  --color-signal-amber-soft: #FFF4E5;
+  --color-signal-red: #D70015;
+  --color-signal-red-soft: #FFEBEA;
+  --color-signal-blue: #007AFF;
+  --color-signal-blue-soft: #EAF3FF;
+
+  --color-tyre-soft: #FF3B30;
+  --color-tyre-medium: #FFCC00;
+  --color-tyre-hard-bg: #E5E5EA;
+  --color-tyre-hard-ring: #6E6E73;
+  --color-tyre-inter: #34C759;
+  --color-tyre-wet: #007AFF;
+
+  --shadow-apple-card: 0 4px 24px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-apple-popover: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.apple-topbar {
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .apple-topbar {
+    background: #FFFFFF;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
