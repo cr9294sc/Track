@@ -23,6 +23,7 @@ export class WeatherSystem {
   // Deterministic forecast noise offsets so the 15-min radar has +/- 1.5 lap uncertainty
   private readonly radarJitterSec: number;
   private manualDownpourUntilSec = -1;
+  private postRedFlagCalmUntilSec = -1;
 
   constructor(preset: WeatherPreset, trackRainProb: number, rng: SeededRng) {
     this.preset = preset;
@@ -94,28 +95,53 @@ export class WeatherSystem {
   }
 
   private evalTimelineRain(timeSec: number): number {
+    let raw: number;
     if (timeSec < this.manualDownpourUntilSec) {
-      return 86;
-    }
-    if (this.keyframes.length === 0) return 0;
-    const first = this.keyframes[0]!;
-    if (timeSec <= first.timeSec) return first.targetRain;
-
-    for (let i = 1; i < this.keyframes.length; i++) {
-      const prev = this.keyframes[i - 1]!;
-      const curr = this.keyframes[i]!;
-      if (timeSec <= curr.timeSec) {
-        const span = Math.max(1, curr.timeSec - prev.timeSec);
-        const t = (timeSec - prev.timeSec) / span;
-        return prev.targetRain + (curr.targetRain - prev.targetRain) * t;
+      raw = 86;
+    } else if (this.keyframes.length === 0) {
+      raw = 0;
+    } else {
+      const first = this.keyframes[0]!;
+      if (timeSec <= first.timeSec) {
+        raw = first.targetRain;
+      } else {
+        raw = this.keyframes[this.keyframes.length - 1]!.targetRain;
+        for (let i = 1; i < this.keyframes.length; i++) {
+          const prev = this.keyframes[i - 1]!;
+          const curr = this.keyframes[i]!;
+          if (timeSec <= curr.timeSec) {
+            const span = Math.max(1, curr.timeSec - prev.timeSec);
+            const t = (timeSec - prev.timeSec) / span;
+            raw = prev.targetRain + (curr.targetRain - prev.targetRain) * t;
+            break;
+          }
+        }
       }
     }
-    return this.keyframes[this.keyframes.length - 1]!.targetRain;
+
+    if (timeSec < this.postRedFlagCalmUntilSec) {
+      return Math.min(raw, 52);
+    }
+    return raw;
   }
 
   triggerSuddenDownpour(currentRaceTimeSec: number): void {
+    this.postRedFlagCalmUntilSec = -1;
     this.manualDownpourUntilSec = currentRaceTimeSec + 420;
     this.rainIntensity = Math.max(this.rainIntensity, 82);
+  }
+
+  /**
+   * Abates extreme storm peak during a Red Flag suspension so the race can
+   * restart cleanly without immediately re-triggering Red Flag.
+   */
+  settleAfterRedFlag(currentRaceTimeSec: number): void {
+    this.manualDownpourUntilSec = -1;
+    if (this.trackWetness >= 70 || this.rainIntensity >= 62) {
+      this.postRedFlagCalmUntilSec = currentRaceTimeSec + 180;
+      this.rainIntensity = Math.min(this.rainIntensity, 50);
+      this.trackWetness = clamp(Math.min(this.trackWetness, 66), 56, 68);
+    }
   }
 
   step(dt: number, raceTimeSec: number, activeCarsOnTrack: number): void {
@@ -125,8 +151,9 @@ export class WeatherSystem {
     this.rainIntensity = clamp(this.rainIntensity + (targetRain - this.rainIntensity) * rainRate * dt, 0, 100);
 
     // Track wetness evolves from rain buildup minus temperature + car rubber-sweeping drying
+    // 0.26/s gives ~55s to reach Inter crossover (20%) and ~240s to reach extreme Red Flag (85%).
     if (this.rainIntensity > 2) {
-      const wetGain = (this.rainIntensity / 100) * 0.42 * dt;
+      const wetGain = (this.rainIntensity / 100) * 0.26 * dt;
       const maxWetCap = clamp(18 + this.rainIntensity * 0.85, 0, 100);
       if (this.trackWetness < maxWetCap) {
         this.trackWetness = clamp(this.trackWetness + wetGain, 0, maxWetCap);

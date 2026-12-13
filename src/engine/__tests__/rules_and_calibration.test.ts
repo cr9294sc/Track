@@ -514,4 +514,60 @@ describe('Pit Wall 2D: SVG Authenticity, Calibration & FIA Rules', () => {
     expect(sprintLead.finished).toBe(true);
     expect(sprintLead.disqualified).toBe(false);
   });
+
+  it('8. Prevents rain Red Flag infinite re-trigger loop and ensures mass AI pit stops on sudden downpour', () => {
+    const monza = loadTrack('monza');
+
+    // A. Extreme rain Red Flag must settle wetness on Resume and never immediately re-trigger RED_FLAG
+    const simRf = new RaceSimulation(monza, makeDefaultConfig('monza'), {
+      skipLightsCountdown: true,
+    });
+    for (let i = 0; i < 60; i++) simRf.step(FIXED_DT_SEC);
+    simRf.weather.rainIntensity = 90;
+    simRf.weather.trackWetness = 88;
+    simRf.step(FIXED_DT_SEC);
+    expect(simRf.raceControl.flag).toBe('RED_FLAG');
+
+    for (let i = 0; i < 160; i++) simRf.step(FIXED_DT_SEC);
+    const playerCars = simRf.cars.filter((c) => c.isPlayer);
+    simRf.submitRedFlagPlan(
+      playerCars.map((c) => ({
+        carId: c.id,
+        compound: 'WET',
+        driveMode: 'BALANCED',
+        releasePolicy: 'SAFE',
+      }))
+    );
+
+    const distAtResume = simRf.getLeader()!.totalDistanceM;
+    for (let i = 0; i < 400; i++) {
+      simRf.step(FIXED_DT_SEC);
+      expect(simRf.raceControl.flag).not.toBe('RED_FLAG');
+    }
+    expect(simRf.weather.trackWetness).toBeLessThan(85);
+    expect(simRf.weather.trackWetness).toBeGreaterThanOrEqual(50);
+    expect(simRf.getLeader()!.totalDistanceM).toBeGreaterThan(distAtResume + 400);
+
+    // B. Sudden downpour triggers mass AI pit stops onto INTER / WET tyres (>= 12/18 AI cars)
+    const simRain = new RaceSimulation(monza, makeDefaultConfig('monza'), {
+      skipLightsCountdown: true,
+    });
+    for (let i = 0; i < 200; i++) simRain.step(FIXED_DT_SEC);
+    simRain.triggerDebugEvent('DOWNPOUR');
+
+    for (let i = 0; i < 3200; i++) {
+      simRain.step(FIXED_DT_SEC);
+      if (simRain.raceControl.flag === 'RED_FLAG') break;
+    }
+
+    const aiCars = simRain.cars.filter((c) => !c.isPlayer && !c.retired);
+    const reactedAi = aiCars.filter(
+      (c) =>
+        c.compound === 'INTER' ||
+        c.compound === 'WET' ||
+        (c.pitOrderPending && (c.requestedCompound === 'INTER' || c.requestedCompound === 'WET')) ||
+        (c.pitPhase !== 'ON_TRACK' && (c.requestedCompound === 'INTER' || c.requestedCompound === 'WET'))
+    );
+    expect(reactedAi.length).toBeGreaterThanOrEqual(12);
+  });
 });

@@ -113,6 +113,7 @@ export function App() {
             <div className="min-h-0 flex-1 flex gap-3">
               <TimingTower
                 cars={snapshot.cars}
+                lengthM={snapshot.lengthM}
                 followCarId={followCarId}
                 onSelectFollowCar={setFollowCar}
               />
@@ -155,8 +156,9 @@ export function App() {
       )}
 
       <GlassToaster
-        side="bottom"
+        side="top"
         align="end"
+        offset={64}
         gather={false}
         title="赛会与无线电通知"
         labels={{ less: '收起', clear: '清空' }}

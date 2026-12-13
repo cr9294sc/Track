@@ -49,6 +49,8 @@ export class RaceSimulation {
   private eventSeq = 0;
   private trackEvolutionBonus = 0;
   private randomIncidentCooldownSec = 95;
+  private wetRedFlagCooldownUntilSec = 0;
+  private aiWeatherCheckTimerSec = 0;
   private lap1StartFinishCrossedCount = 0;
 
   constructor(trackData: TrackData, config: RaceConfig, options?: { skipLightsCountdown?: boolean }) {
@@ -252,12 +254,15 @@ export class RaceSimulation {
 
   submitRedFlagPlan(playerDecisions: RedFlagCarDecision[]): void {
     if (this.raceControl.flag !== 'RED_FLAG') return;
+    this.weather.settleAfterRedFlag(this.raceTimeSec);
+    this.wetRedFlagCooldownUntilSec = this.raceTimeSec + 180;
     const leader = this.getLeader();
     const leaderLap = leader?.lap ?? 1;
     const aiDecisions = this.ai.buildRedFlagDecisions(
       this.cars,
       this.weather.trackWetness,
-      leaderLap
+      leaderLap,
+      this.weather.rainIntensity
     );
     this.raceControl.resumeFromRedFlag(
       this.cars,
@@ -347,8 +352,13 @@ export class RaceSimulation {
       this.trackEvolutionBonus = Math.max(0, this.trackEvolutionBonus - 0.00002 * dt);
     }
 
-    // Check extreme rain auto Red Flag (>= 85% wetness)
-    if (this.weather.trackWetness >= 85 && this.raceControl.flag !== 'CHECKERED') {
+    // Check extreme rain auto Red Flag (>= 85% wetness & active heavy rain, outside post-resume cooldown)
+    if (
+      this.weather.trackWetness >= 85 &&
+      this.weather.rainIntensity >= 60 &&
+      this.raceTimeSec >= this.wetRedFlagCooldownUntilSec &&
+      this.raceControl.flag !== 'CHECKERED'
+    ) {
       const leader = this.getLeader();
       this.raceControl.triggerRedFlag(
         leader?.lap ?? 1,
@@ -356,6 +366,16 @@ export class RaceSimulation {
         '赛道积水达到 ≥ 85% 极端危险阈值，赛会出示红旗'
       );
       return;
+    }
+
+    // Periodic mid-lap AI weather pit reaction so AI calls BOX before reaching pit entry
+    this.aiWeatherCheckTimerSec += dt;
+    if (this.aiWeatherCheckTimerSec >= 1.5 && this.raceControl.flag !== 'CHECKERED') {
+      this.aiWeatherCheckTimerSec = 0;
+      const weatherSnap = this.weather.getSnapshot(this.raceTimeSec);
+      for (const car of this.cars) {
+        this.ai.evaluateMidLapWeatherCall(car, weatherSnap);
+      }
     }
 
     const leader = this.getLeader();
@@ -408,10 +428,11 @@ export class RaceSimulation {
   private stepRedFlagParking(dt: number): void {
     for (const car of this.cars) {
       if (car.retired || car.disqualified || car.redFlagParked) continue;
+      car.pitOrderPending = false;
       car.prevS = car.s;
       car.prevD = car.d;
       car.speedMs = Math.max(0, car.speedMs - 22 * dt);
-      if (car.speedMs <= 2) {
+      if (car.speedMs <= 2 || car.pitPhase !== 'ON_TRACK') {
         car.speedMs = 0;
         car.redFlagParked = true;
         const box = this.track.data.pitSpline.pitBoxes.find((b) => b.teamIndex === car.teamIndex);

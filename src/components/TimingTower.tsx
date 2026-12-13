@@ -3,21 +3,22 @@ import { TyreBadge } from './TyreBadge';
 
 interface TimingTowerProps {
   cars: CarState[];
+  lengthM: number;
   followCarId: string | null;
   onSelectFollowCar: (carId: string | null) => void;
 }
 
-function formatGap(car: CarState, leaderLap: number): string {
+function formatGap(car: CarState, leaderTotalDistanceM: number, lengthM: number): string {
   if (car.disqualified) return 'DSQ';
   if (car.retired) return 'OUT';
   if (car.position === 1) return 'LEADER';
-  const lapDiff = leaderLap - car.lap;
-  if (lapDiff >= 1) return `+${lapDiff} LAP`;
+  const lapsDown = Math.floor(Math.max(0, leaderTotalDistanceM - car.totalDistanceM) / Math.max(1, lengthM));
+  if (lapsDown >= 1) return `+${lapsDown} LAP`;
   return `+${car.gapToLeaderSec.toFixed(1)}s`;
 }
 
-export function TimingTower({ cars, followCarId, onSelectFollowCar }: TimingTowerProps) {
-  const leaderLap = cars[0]?.lap ?? 1;
+export function TimingTower({ cars, lengthM, followCarId, onSelectFollowCar }: TimingTowerProps) {
+  const leaderTotalDistanceM = cars[0]?.totalDistanceM ?? 0;
 
   return (
     <aside
@@ -91,7 +92,7 @@ export function TimingTower({ cars, followCarId, onSelectFollowCar }: TimingTowe
 
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[11px] font-medium tabular-nums text-ink-secondary">
-                  {formatGap(car, leaderLap)}
+                  {formatGap(car, leaderTotalDistanceM, lengthM)}
                 </span>
                 <TyreBadge compound={car.compound} stintLaps={car.stintLaps} size="sm" />
               </div>

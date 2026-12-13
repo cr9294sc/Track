@@ -115,18 +115,18 @@ export function TopBar({
   const { weather } = snapshot;
 
   return (
-    <header className="relative z-30 h-14 px-4 bg-canvas-bg border-b border-border-hairline flex items-center justify-between gap-2 shrink-0">
+    <header className="relative z-30 h-14 px-4 bg-canvas-bg border-b border-border-hairline flex items-center justify-between gap-3 shrink-0">
       {/* Leading: Circuit Navigation & Lap Status + FIA Flag Pill (40px row) */}
-      <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="flex items-center gap-2 min-w-0">
         <GlassButtonGroup aria-label="赛道导航与圈数" size="md">
           <GlassButtonGroupItem reveal="换赛道" onClick={onBackToLobby}>
             <ChevronLeft />
           </GlassButtonGroupItem>
           <GlassButtonGroupSeparator />
-          <GlassButtonGroupText className="hidden lg:inline-flex">
+          <GlassButtonGroupText className="hidden xl:inline-flex">
             {snapshot.trackShortName}
           </GlassButtonGroupText>
-          <GlassButtonGroupSeparator className="hidden lg:block" />
+          <GlassButtonGroupSeparator className="hidden xl:block" />
           <GlassButtonGroupText className="tabular-nums font-bold">
             L{snapshot.currentLap}/{snapshot.totalLaps}
           </GlassButtonGroupText>
@@ -172,7 +172,7 @@ export function TopBar({
       </div>
 
       {/* Trailing: Weather Radar GlassPopover + Debug GlassDropdownMenu + Telemetry GlassButton */}
-      <div className="flex items-center justify-end gap-2 min-w-0 flex-1 shrink-0">
+      <div className="flex items-center justify-end gap-2 shrink-0">
         <GlassPopover open={weatherPopoverOpen} onOpenChange={onToggleWeatherPopover}>
           <GlassPopoverTrigger
             aria-label="天气与未来 15 分钟降雨预测雷达"

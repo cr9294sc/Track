@@ -49,14 +49,13 @@ export class AIStrategist {
 
     const lapsLeft = Math.max(0, this.totalLaps - car.lap);
     const wetness = weather.trackWetness;
+    const rainIntensity = weather.rainIntensity;
 
-    // 1. Weather crossover checks (highest priority)
-    const desiredWetCompound = this.pickDesiredCompound(car, wetness, lapsLeft);
-    if (this.isCompoundMismatch(car.compound, wetness) && lapsLeft >= 2) {
-      if (!this.wouldDoubleStackTeammate(car, allCars)) {
-        car.requestedCompound = desiredWetCompound;
-        car.pitOrderPending = true;
-      }
+    // 1. Weather crossover checks (highest priority; allows double-stack in emergency rain)
+    const desiredWetCompound = this.pickDesiredCompound(car, wetness, lapsLeft, rainIntensity);
+    if (this.isCompoundMismatch(car.compound, wetness, rainIntensity) && lapsLeft >= 2) {
+      car.requestedCompound = desiredWetCompound;
+      car.pitOrderPending = true;
       return;
     }
 
@@ -125,12 +124,39 @@ export class AIStrategist {
     }
   }
 
-  buildRedFlagDecisions(allCars: CarState[], wetness: number, leaderLap: number): RedFlagCarDecision[] {
+  /**
+   * Real-time mid-lap weather pit check so AI reacts promptly during sudden showers
+   * instead of waiting until crossing the Start/Finish line.
+   */
+  evaluateMidLapWeatherCall(
+    car: CarState,
+    weather: WeatherState
+  ): void {
+    if (car.isPlayer || car.retired || car.disqualified || car.finished || car.pitPhase !== 'ON_TRACK') {
+      return;
+    }
+    const lapsLeft = Math.max(0, this.totalLaps - car.lap);
+    if (lapsLeft < 2) return;
+
+    const wetness = weather.trackWetness;
+    const rainIntensity = weather.rainIntensity;
+    if (this.isCompoundMismatch(car.compound, wetness, rainIntensity)) {
+      car.requestedCompound = this.pickDesiredCompound(car, wetness, lapsLeft, rainIntensity);
+      car.pitOrderPending = true;
+    }
+  }
+
+  buildRedFlagDecisions(
+    allCars: CarState[],
+    wetness: number,
+    leaderLap: number,
+    rainIntensity = 0
+  ): RedFlagCarDecision[] {
     const lapsLeft = Math.max(1, this.totalLaps - leaderLap + 1);
     const decisions: RedFlagCarDecision[] = [];
     for (const car of allCars) {
       if (car.isPlayer || car.retired || car.disqualified) continue;
-      const compound = this.pickDesiredCompound(car, wetness, lapsLeft);
+      const compound = this.pickDesiredCompound(car, wetness, lapsLeft, rainIntensity);
       decisions.push({
         carId: car.id,
         compound,
@@ -141,9 +167,14 @@ export class AIStrategist {
     return decisions;
   }
 
-  private pickDesiredCompound(car: CarState, wetness: number, lapsLeft: number): TyreCompound {
-    if (wetness >= 60) return 'WET';
-    if (wetness >= 20) return 'INTER';
+  private pickDesiredCompound(
+    car: CarState,
+    wetness: number,
+    lapsLeft: number,
+    rainIntensity = 0
+  ): TyreCompound {
+    if (wetness >= 56 || (rainIntensity >= 72 && wetness >= 44)) return 'WET';
+    if (wetness >= 18 || (rainIntensity >= 45 && wetness >= 13)) return 'INTER';
 
     const mustChange =
       this.raceLength !== 'SPRINT' && !car.usedWetTyre && car.usedCompounds.length < 2;
@@ -163,11 +194,14 @@ export class AIStrategist {
     return lapsLeft <= 18 ? 'SOFT' : 'MEDIUM';
   }
 
-  private isCompoundMismatch(compound: TyreCompound, wetness: number): boolean {
-    if (wetness >= 62 && compound !== 'WET') return true;
-    if (wetness >= 24 && wetness < 58 && compound !== 'INTER' && compound !== 'WET') return true;
-    if (wetness < 14 && (compound === 'INTER' || compound === 'WET')) return true;
-    return false;
+  private isCompoundMismatch(compound: TyreCompound, wetness: number, rainIntensity = 0): boolean {
+    if (compound === 'SOFT' || compound === 'MEDIUM' || compound === 'HARD') {
+      return wetness >= 20 || (rainIntensity >= 45 && wetness >= 14);
+    }
+    if (compound === 'INTER') {
+      return wetness >= 58 || (rainIntensity >= 70 && wetness >= 46) || (wetness <= 13 && rainIntensity < 10);
+    }
+    return (wetness <= 40 && rainIntensity < 25) || (wetness <= 13 && rainIntensity < 10);
   }
 
   private wouldDoubleStackTeammate(car: CarState, allCars: CarState[]): boolean {
